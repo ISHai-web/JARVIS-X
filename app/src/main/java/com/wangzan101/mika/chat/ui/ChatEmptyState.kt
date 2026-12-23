@@ -56,6 +56,17 @@ import com.wangzan101.mika.ui.theme.MikaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalTime
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 
 /**
  * 空对话:顶栏和输入框之间上下左右居中,两行问候(按时段的「早上好」和「想让 Mika 做什么？」),下面三条示例。
@@ -91,6 +102,19 @@ internal fun EmptyState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        JarvisCore(reduceMotion = reduceMotion)
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "J A R V I S   X",
+            style = EmptyIdeaText.copy(
+                fontSize = 12.sp,
+                letterSpacing = 3.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = c.accent,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
         Text(ChatCopy.greeting(hour), style = EmptyGreeting, color = c.ink, textAlign = TextAlign.Center)
         Text(ChatCopy.EMPTY_PROMPT, style = EmptyGreeting, color = c.ink, textAlign = TextAlign.Center)
         AnimatedVisibility(
@@ -119,6 +143,101 @@ internal fun EmptyState(
                 }
             }
         }
+    }
+}
+
+
+/** Animated holographic JARVIS X core. */
+@Composable
+private fun JarvisCore(reduceMotion: Boolean) {
+    val transition = rememberInfiniteTransition(label = "jarvis-core")
+
+    val rotation = if (reduceMotion) 0f else transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(7000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "core-rotation"
+    ).value
+
+    val pulse = if (reduceMotion) 0.5f else transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "core-pulse"
+    ).value
+
+    Canvas(Modifier.size(172.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension * 0.46f
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0x6634D9FF),
+                    Color(0x223A66FF),
+                    Color.Transparent
+                ),
+                center = center,
+                radius = radius
+            ),
+            radius = radius,
+            center = center
+        )
+
+        drawCircle(
+            color = Color(0xFF00D9FF).copy(alpha = 0.45f + pulse * 0.35f),
+            radius = radius * 0.68f,
+            center = center,
+            style = Stroke(width = 2.dp.toPx())
+        )
+
+        drawCircle(
+            color = Color(0xFF8B5CFF).copy(alpha = 0.8f),
+            radius = radius * 0.84f,
+            center = center,
+            style = Stroke(width = 1.5.dp.toPx())
+        )
+
+        rotate(rotation, pivot = center) {
+            drawArc(
+                color = Color(0xFF00E5FF),
+                startAngle = 15f,
+                sweepAngle = 105f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.94f),
+                size = Size(radius * 1.88f, radius * 1.88f),
+                style = Stroke(width = 4.dp.toPx())
+            )
+            drawArc(
+                color = Color(0xFF9B75FF),
+                startAngle = 195f,
+                sweepAngle = 75f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.78f, center.y - radius * 0.78f),
+                size = Size(radius * 1.56f, radius * 1.56f),
+                style = Stroke(width = 3.dp.toPx())
+            )
+        }
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.White,
+                    Color(0xFF00D9FF),
+                    Color(0xFF164A9A)
+                ),
+                center = center,
+                radius = radius * 0.42f
+            ),
+            radius = radius * 0.36f,
+            center = center
+        )
     }
 }
 
