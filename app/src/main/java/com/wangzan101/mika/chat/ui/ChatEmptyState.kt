@@ -151,91 +151,73 @@ internal fun EmptyState(
 @Composable
 private fun JarvisCore(reduceMotion: Boolean) {
     val transition = rememberInfiniteTransition(label = "jarvis-core")
-
     val rotation = if (reduceMotion) 0f else transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(7000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
+        0f, 360f,
+        infiniteRepeatable(tween(7000, easing = LinearEasing)),
         label = "core-rotation"
     ).value
-
     val pulse = if (reduceMotion) 0.5f else transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800),
-            repeatMode = RepeatMode.Reverse
-        ),
+        0.25f, 0.85f,
+        infiniteRepeatable(tween(1800), repeatMode = RepeatMode.Reverse),
         label = "core-pulse"
     ).value
 
-    Canvas(Modifier.size(172.dp)) {
+    Canvas(Modifier.size(190.dp)) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension * 0.46f
 
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0x6634D9FF),
-                    Color(0x223A66FF),
-                    Color.Transparent
-                ),
-                center = center,
-                radius = radius
+                listOf(Color(0x8834D9FF), Color(0x333A66FF), Color.Transparent),
+                center, radius
             ),
             radius = radius,
             center = center
         )
 
         drawCircle(
-            color = Color(0xFF00D9FF).copy(alpha = 0.45f + pulse * 0.35f),
-            radius = radius * 0.68f,
-            center = center,
-            style = Stroke(width = 2.dp.toPx())
+            Color(0xFF00D9FF).copy(alpha = 0.30f + pulse * 0.25f),
+            radius * 0.96f, center,
+            style = Stroke(width = 1.dp.toPx())
         )
-
         drawCircle(
-            color = Color(0xFF8B5CFF).copy(alpha = 0.8f),
-            radius = radius * 0.84f,
-            center = center,
+            Color(0xFF8B5CFF).copy(alpha = 0.75f),
+            radius * 0.78f, center,
             style = Stroke(width = 1.5.dp.toPx())
+        )
+        drawCircle(
+            Color(0xFF00D9FF).copy(alpha = 0.45f + pulse * 0.35f),
+            radius * 0.61f, center,
+            style = Stroke(width = 2.dp.toPx())
         )
 
         rotate(rotation, pivot = center) {
             drawArc(
-                color = Color(0xFF00E5FF),
-                startAngle = 15f,
-                sweepAngle = 105f,
-                useCenter = false,
-                topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.94f),
-                size = Size(radius * 1.88f, radius * 1.88f),
+                Color(0xFF00E5FF), 10f, 95f, false,
+                Offset(center.x - radius, center.y - radius),
+                Size(radius * 2f, radius * 2f),
                 style = Stroke(width = 4.dp.toPx())
             )
             drawArc(
-                color = Color(0xFF9B75FF),
-                startAngle = 195f,
-                sweepAngle = 75f,
-                useCenter = false,
-                topLeft = Offset(center.x - radius * 0.78f, center.y - radius * 0.78f),
-                size = Size(radius * 1.56f, radius * 1.56f),
+                Color(0xFF9B75FF), 185f, 80f, false,
+                Offset(center.x - radius * 0.84f, center.y - radius * 0.84f),
+                Size(radius * 1.68f, radius * 1.68f),
                 style = Stroke(width = 3.dp.toPx())
+            )
+            drawArc(
+                Color.White.copy(alpha = 0.8f), 265f, 28f, false,
+                Offset(center.x - radius * 0.70f, center.y - radius * 0.70f),
+                Size(radius * 1.40f, radius * 1.40f),
+                style = Stroke(width = 2.dp.toPx())
             )
         }
 
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White,
-                    Color(0xFF00D9FF),
-                    Color(0xFF164A9A)
-                ),
-                center = center,
-                radius = radius * 0.42f
+                listOf(Color.White, Color(0xFF00D9FF), Color(0xFF164A9A)),
+                center, radius * 0.42f
             ),
-            radius = radius * 0.36f,
+            radius = radius * (0.32f + pulse * 0.035f),
             center = center
         )
     }
@@ -246,17 +228,27 @@ private fun JarvisCore(reduceMotion: Boolean) {
 private fun IdeaChip(idea: Idea, onClick: () -> Unit) {
     val c = MikaTheme.colors
     val shape = RoundedCornerShape(19.dp)
+
     Row(
-        Modifier.widthIn(max = 340.dp).heightIn(min = 38.dp).clip(shape)
-            .border(1.dp, c.hair, shape)
+        Modifier.widthIn(max = 340.dp)
+            .heightIn(min = 42.dp)
+            .clip(shape)
+            .background(c.glass)
+            .border(1.dp, c.glassEdge, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 12.dp, end = 15.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = 14.dp, end = 17.dp, top = 9.dp, bottom = 9.dp)
             .testTag("empty-idea"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(idea.icon, null, Modifier.size(16.dp), tint = c.ink3)
-        Spacer(Modifier.width(8.dp))
-        Text(idea.task.title, style = EmptyIdeaText, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(idea.icon, null, Modifier.size(17.dp), tint = c.accent)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            idea.task.title,
+            style = EmptyIdeaText,
+            color = c.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -267,23 +259,42 @@ private const val SKYDIVE_PROMO = "skydive-entry"
 private fun SkydiveChip(fresh: Boolean, onClick: () -> Unit) {
     val c = MikaTheme.colors
     val shape = RoundedCornerShape(20.dp)
+
     Row(
-        Modifier.widthIn(max = 340.dp).heightIn(min = 40.dp)
-            .shadow(8.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
-            .clip(shape).background(c.ink)
+        Modifier.widthIn(max = 340.dp)
+            .heightIn(min = 44.dp)
+            .shadow(8.dp, shape)
+            .clip(shape)
+            .background(c.accent)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 13.dp, end = 16.dp, top = 9.dp, bottom = 9.dp)
+            .padding(start = 15.dp, end = 17.dp, top = 10.dp, bottom = 10.dp)
             .testTag("empty-skydive"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(MikaIcons.TouchControl, null, Modifier.size(17.dp), tint = c.bg)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.skydive_entry), style = EmptyIdeaText.copy(fontWeight = FontWeight.Medium), color = c.bg,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Icon(MikaIcons.TouchControl, null, Modifier.size(18.dp), tint = c.onAccent)
+        Spacer(Modifier.width(9.dp))
+        Text(
+            stringResource(R.string.skydive_entry),
+            style = EmptyIdeaText.copy(fontWeight = FontWeight.SemiBold),
+            color = c.onAccent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
         if (fresh) {
             Spacer(Modifier.width(7.dp))
-            Text(stringResource(R.string.skydive_entry_new), style = MikaType.Hint.copy(fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold),
-                color = c.ink, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.bg).padding(horizontal = 5.dp, vertical = 1.dp))
+            Text(
+                stringResource(R.string.skydive_entry_new),
+                style = MikaType.Hint.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = c.accent,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                    .background(c.onAccent)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            )
         }
     }
 }
