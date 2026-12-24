@@ -26,6 +26,7 @@ class FeatureFlagsThemeTest {
         flags.setThemeMode(ThemeMode.Dark)
         runCurrent()
         SelfConfigImpl(flags).set("appearance", "light")
+        runCurrent()
         job.join()
         assertEquals(listOf(ThemeMode.System, ThemeMode.Dark, ThemeMode.Light), seen)
     }
@@ -45,6 +46,7 @@ class FeatureFlagsThemeTest {
         flags.setThemeAccent(ThemeAccent.Teal)
         runCurrent()
         SelfConfigImpl(flags).set("accent_color", "graphite")
+        runCurrent()
         job.join()
         assertEquals(listOf(ThemeAccent.Blue, ThemeAccent.Teal, ThemeAccent.Graphite), seen)
     }
@@ -88,6 +90,7 @@ class FeatureFlagsThemeTest {
         flags.setSkin(SkinSpec(version = 100L, hue = 40f))
         runCurrent()
         flags.setSkin(SkinSpec(version = 100L, hue = 40f, scrim = 90))
+        runCurrent()
         job.join()
         assertEquals(listOf(SkinSpec(), SkinSpec(version = 100L, hue = 40f), SkinSpec(version = 100L, hue = 40f, scrim = 90)), seen)
     }
