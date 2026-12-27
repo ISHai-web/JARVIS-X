@@ -1,7 +1,9 @@
 package com.wangzan101.mika.core.cap.phone.skydive
 
+import com.wangzan101.mika.core.model.takeWhole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -59,6 +61,7 @@ class SkydiveLive(
     @Volatile private var conn: SkydiveConnection? = null
     @Volatile private var closed = false
     private var loop: Job? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var stopped = false
     @Volatile private var paused = false
 
@@ -86,13 +89,20 @@ class SkydiveLive(
         stopped = false
         paused = false
         _state.value = State.Working
-        c.say(text)
+        if (!c.say(text)) {
+            loop?.cancel()
+            end(SkydiveEnd.Closed, "data_channel_not_open")
+            return
+        }
+        // 空闲时接收协程可能还在无限等待,插话时也要从这句话重新计时。
+        wake.trySend(Unit)
     }
 
     /** 停下:它再发来的指令都不执行,直到下一句话。 */
     fun stop() {
         if (_state.value is State.Ended) return
         stopped = true
+        conn?.driver?.letGo()
         _pointer.value = null
         _step.value = null
         _state.value = State.Idle(stopped = true)
@@ -102,6 +112,7 @@ class SkydiveLive(
     fun pause() {
         if (_state.value is State.Ended) return
         paused = true
+        conn?.driver?.letGo()
         _pointer.value = null
         _state.value = State.Paused
     }
@@ -130,7 +141,7 @@ class SkydiveLive(
     private suspend fun receive(c: SkydiveConnection) {
         while (true) {
             // 在做时它停了一阵不发指令,就当这一轮做完了:它不一定发 computer.stop
-            when (val ev = c.next(if (_state.value is State.Working) quietMs else null)) {
+            when (val ev = c.next(if (_state.value is State.Working) quietMs else null, wake)) {
                 Inbound.Quiet -> if (_state.value is State.Working) finishedTurn()
                 is Inbound.Commands -> {
                     val finished = c.execute(
@@ -144,7 +155,7 @@ class SkydiveLive(
                     )
                     if (finished && !paused && !stopped) finishedTurn()
                 }
-                is Inbound.Said -> _said.value = ev.text.take(300)
+                is Inbound.Said -> _said.value = ev.text.takeWhole(300)
                 is Inbound.Ended -> {
                     if (_state.value !is State.Ended) end(ev.end, ev.detail)
                     return
@@ -155,6 +166,7 @@ class SkydiveLive(
     }
 
     private fun finishedTurn() {
+        conn?.driver?.letGo()
         _pointer.value = null
         _step.value = null
         _state.value = State.Idle(done = true)
@@ -178,7 +190,7 @@ class SkydiveLive(
         is Command.Click -> Step(Step.Kind.Tap)
         is Command.Drag -> Step(Step.Kind.Swipe)
         is Command.Scroll -> Step(Step.Kind.Scroll)
-        is Command.Text -> Step(Step.Kind.Type, c.text.take(40))
+        is Command.Text -> Step(Step.Kind.Type, c.text.takeWhole(40))
         is Command.Press -> Step(Step.Kind.Key, c.key)
         is Command.Hotkey -> Step(Step.Kind.Key, c.name)
         is Command.Key -> Step(Step.Kind.Key, c.name)

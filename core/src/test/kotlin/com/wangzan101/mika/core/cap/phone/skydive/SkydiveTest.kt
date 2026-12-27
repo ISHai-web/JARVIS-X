@@ -27,7 +27,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 
 class SkydiveTest {
@@ -69,6 +68,22 @@ class SkydiveTest {
         assertEquals(listOf(
             "tapXY 200 400", "swipe 200 400 200 0", "swipe 540 1200 540 1000", "type null null 你好", "key 66",
         ), screen.calls)
+    }
+
+    /** 滚动在屏上没有位移(光标在画面边上还往外滚、位移不到一个屏幕像素)时不发任何动作,回执说没滚动;绝不变成点击。 */
+    @Test fun scrollWithNowhereToGoSendsNothing() = runBlocking {
+        val screen = FakeScreen()
+        val d = SkydiveDriver(screen, 540, 1200, 1080, 2400)
+        fun at(v: Double) = Coord(v, false)
+        // Scroll(dx, dy, x, y):四条边各往外滚,再加一次不到一个屏幕像素的滚动
+        listOf(
+            Command.Scroll(null, at(300.0), at(270.0), at(0.0)),
+            Command.Scroll(null, at(-300.0), at(270.0), at(1199.0)),
+            Command.Scroll(at(300.0), null, at(0.0), at(600.0)),
+            Command.Scroll(at(-300.0), null, at(539.0), at(600.0)),
+            Command.Scroll(null, at(0.1), at(270.0), at(600.0)),
+        ).forEach { assertEquals(SkydiveDriver.NO_MOVEMENT, d.execute(it)) }
+        assertEquals(emptyList<String>(), screen.calls)
     }
 
     /** 滑动不甩:按距离定时长、越到终点越慢,终点停够 HOLD_MS 再抬手;一笔不超过 32 个点。 */
@@ -398,7 +413,8 @@ class SkydiveLiveTest {
         override suspend fun accept(answerSdp: String) {}
         override suspend fun awaitOpen(timeoutMs: Long) = true
         override val messages = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-        override fun send(text: String): Boolean { sent += text; return true }
+        var writable = true
+        override fun send(text: String): Boolean { sent += text; return writable }
         override fun close() { messages.close() }
     }
 
@@ -414,22 +430,76 @@ class SkydiveLiveTest {
             override suspend fun credentials(fresh: Boolean) = SkydiveCredentials("t", "a")
             override suspend fun open(): SkydiveLink = link
         }
-        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
-        val live = SkydiveLive(port, screen, scope, url = server.url("/sd").toString(), quietMs = 300)
-        org.junit.Assert.assertTrue(live.start())
-        // 连上先发一条手机说明(点了输入框直接打字,不会有键盘和光标),然后才是用户的话
-        org.junit.Assert.assertTrue(link.sent[0].contains("Android phone") && link.sent[0].contains("no text cursor"))
-        live.say("open settings")
-        val cmd = """{"type":"computer.commands","updates":[{"op":"ready","command_id":"c1","command":{"type":"computer.click","x":10,"y":20}}]}"""
-        link.messages.send(cmd)
-        kotlinx.coroutines.withTimeout(3000) { live.state.first { it == SkydiveLive.State.Idle(done = true) } }
-        org.junit.Assert.assertEquals(listOf("tapXY 20 40"), screen.calls)
-        live.stop()
-        link.messages.send(cmd.replace("c1", "c2"))
-        kotlinx.coroutines.withTimeout(3000) { while (link.sent.none { "c2" in it }) kotlinx.coroutines.delay(20) }
-        org.junit.Assert.assertTrue(link.sent.last().contains("stopped_by_user"))
-        org.junit.Assert.assertEquals(1, screen.calls.size)
-        live.close(); scope.cancel(); server.shutdown()
+        val live = SkydiveLive(port, screen, this, url = server.url("/sd").toString(), quietMs = 300)
+        try {
+            org.junit.Assert.assertTrue(live.start())
+            // 连上先发一条手机说明(点了输入框直接打字,不会有键盘和光标),然后才是用户的话
+            org.junit.Assert.assertTrue(link.sent[0].contains("Android phone") && link.sent[0].contains("no text cursor"))
+            // 让接收协程先进入空闲等待。没有任何服务端消息也要按时结束,下一轮仍能收指令。
+            kotlinx.coroutines.yield()
+            live.say("no response")
+            kotlinx.coroutines.withTimeout(3000) { live.state.first { it == SkydiveLive.State.Idle(done = true) } }
+            live.say("open settings")
+            val cmd = """{"type":"computer.commands","updates":[{"op":"ready","command_id":"c1","command":{"type":"computer.click","x":10,"y":20}}]}"""
+            link.messages.send(cmd)
+            kotlinx.coroutines.withTimeout(3000) { live.state.first { it == SkydiveLive.State.Idle(done = true) } }
+            org.junit.Assert.assertEquals(listOf("tapXY 20 40"), screen.calls)
+            live.stop()
+            link.messages.send(cmd.replace("c1", "c2"))
+            kotlinx.coroutines.withTimeout(3000) { while (link.sent.none { """"command_id":"c2"""" in it }) kotlinx.coroutines.delay(20) }
+            org.junit.Assert.assertTrue(link.sent.last().contains("stopped_by_user"))
+            org.junit.Assert.assertEquals(1, screen.calls.size)
+            link.writable = false
+            live.say("disconnected")
+            assertEquals(SkydiveLive.State.Ended(SkydiveEnd.Closed, "data_channel_not_open"), live.state.value)
+        } finally {
+            live.close()
+            server.shutdown()
+        }
+    }
+
+    @Test fun turnBoundariesReleaseKeysAndDiscardUnfinishedDrags() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""{"session":{"id":"s"},"transport":{"sdp":"a"}}"""))
+        server.start()
+        val link = Link()
+        val screen = FakeScreen()
+        val port = object : SkydivePort {
+            override val http = OkHttpClient()
+            override suspend fun credentials(fresh: Boolean) = SkydiveCredentials("t", "a")
+            override suspend fun open(): SkydiveLink = link
+        }
+        val live = SkydiveLive(port, screen, this, url = server.url("/sd").toString(), quietMs = 100)
+        var seq = 0
+        suspend fun command(cmd: String) {
+            val id = "op_${++seq}"
+            link.messages.send("""{"type":"computer.commands","updates":[{"op":"ready","command_id":"$id","command":$cmd}]}""")
+            kotlinx.coroutines.withTimeout(3000) { while (id !in link.sent.last()) kotlinx.coroutines.yield() }
+        }
+        try {
+            assertTrue(live.start())
+            live.say("start")
+            command("""{"type":"computer.hold","key":"shift"}""")
+            live.stop()
+            live.say("type")
+            command("""{"type":"computer.press","key":"a"}""")
+            assertEquals(listOf("type null null a"), screen.calls)
+
+            command("""{"type":"computer.drag"}""")
+            live.pause()
+            live.resume("continue")
+            command("""{"type":"computer.release"}""")
+            assertEquals(1, screen.calls.size)
+
+            command("""{"type":"computer.hold","key":"shift"}""")
+            kotlinx.coroutines.withTimeout(3000) { live.state.first { it == SkydiveLive.State.Idle(done = true) } }
+            live.say("again")
+            command("""{"type":"computer.press","key":"b"}""")
+            assertEquals("type null null b", screen.calls.last())
+        } finally {
+            live.close()
+            server.shutdown()
+        }
     }
 
     /**
