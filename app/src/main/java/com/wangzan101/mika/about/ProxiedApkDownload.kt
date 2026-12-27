@@ -44,7 +44,12 @@ class ProxiedApkDownload(
         verify: (File) -> Unit = {},
     ) {
         require(sources.isNotEmpty()) { "no download source" }
-        cancel()
+        // 只在确有旧任务仍运行时取消;失败任务留下的 .part 必须保留,才能在下一次 start 时发 Range。
+        if (downloads.progress(KEY).value.phase == DownloadPhase.Downloading) {
+            cancel()
+        } else if (target != null && target != file) {
+            target?.let { File(it.path + PART).delete() }
+        }
         target = file
         // 使用 Wi-Fi 自己的 DNS 和 socket，断开后连接失败，不会切到移动数据继续下载。
         val client = wifi?.let { network ->
@@ -52,8 +57,7 @@ class ProxiedApkDownload(
                 override fun lookup(hostname: String): List<InetAddress> = network.getAllByName(hostname).toList()
             })
         }
-        // 更新包总是重下:原来的做法是覆盖或删掉同名文件,不像语音包那样跳过已校验过的。
-        file.delete()
+        // 完整目标文件若存在会在 VerifiedDownload 中重新校验;失败下载的 .part 则按 Range 续传。
         downloads.start(KEY, listOf(DownloadFile(file, sources, verify)), client)
     }
 
