@@ -257,7 +257,7 @@ class VerifiedDownload(
                     part.delete()
                     throw IOException("server rejected resume range; retry download")
                 }
-                if (!resp.isSuccessful) throw IOException("HTTP \${resp.code}")
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
                 val body = resp.body ?: throw IOException("empty body")
                 val append = offset > 0 && resp.code == 206
                 val startAt = if (append) {
