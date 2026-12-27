@@ -85,7 +85,7 @@ class VerifiedDownloadTest {
                 val offset = range.removePrefix("bytes=").removeSuffix("-").toInt()
                 return MockResponse()
                     .setResponseCode(206)
-                    .setHeader("Content-Range", "bytes $offset-\${body.length - 1}/\${body.length}")
+                    .setHeader("Content-Range", "bytes $offset-${body.length - 1}/${body.length}")
                     .setBody(body.substring(offset))
             }
         }
